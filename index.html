@@ -607,6 +607,8 @@
                         <input id="ds-to" type="date">
                       </div>
                       <button class="btn" id="dsReset" type="button">Reset</button>
+                      <button class="btn primary" id="dsPdf" type="button">Unduh tampilan (PDF)</button>
+                      <button class="btn" id="dsPng" type="button">Unduh gambar (PNG)</button>
                       <button class="btn primary" id="dsXlsx" type="button">Unduh Excel</button>
                     </div>
                   </div>
@@ -697,6 +699,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
@@ -1179,7 +1182,7 @@ function fillCompany(){ for(const k in CO_KEYS) $('#' + CO_KEYS[k]).value = CO[k
 /* ---------- unduh ---------- */
 function safeName(s){ return String(s).replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim(); }
 function browserDownload(filename, data){
-  const mime = /\.pdf$/i.test(filename) ? 'application/pdf' : /\.xlsx$/i.test(filename) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/json';
+  const mime = /\.png$/i.test(filename) ? 'image/png' : /\.pdf$/i.test(filename) ? 'application/pdf' : /\.xlsx$/i.test(filename) ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'application/json';
   const url = URL.createObjectURL(new Blob([data], {type:mime}));
   const a = document.createElement('a'); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
@@ -1462,39 +1465,94 @@ function renderDash(){
   const pct = (v, t) => t ? ' (' + (v / t * 100).toFixed(1) + '%)' : '';
   const mmx = Math.max(...o.monthList.map(x => x.amt), 0);
   const regRows = ['US', 'Asia', 'Lainnya'].map(k => `<tr><td>${k}</td><td class="r">${o.reg[k].n}</td><td class="r">${fmt2(o.reg[k].kg)}</td><td class="r">${fmt2(o.reg[k].amt)}</td></tr>`).join('');
-  el.innerHTML = `<div class="kpis">${kpi('Total shipment', o.n)}${kpi('Shipment US', o.reg.US.n)}${kpi('Shipment Asia', o.reg.Asia.n)}${o.reg.Lainnya.n ? kpi('Shipment lainnya', o.reg.Lainnya.n) : ''}${kpi('Total amount (USD)', fmt2(o.tot.amt))}${kpi('Total net kg', fmt2(o.tot.kg))}${kpi('Total karton', fmt0(o.tot.ctn))}${kpi('Rata-rata USD / shipment', fmt2(o.tot.amt / o.n))}</div>
+  el.innerHTML = `<div class="kpis" data-card="kpi">${kpi('Total shipment', o.n)}${kpi('Shipment US', o.reg.US.n)}${kpi('Shipment Asia', o.reg.Asia.n)}${o.reg.Lainnya.n ? kpi('Shipment lainnya', o.reg.Lainnya.n) : ''}${kpi('Total amount (USD)', fmt2(o.tot.amt))}${kpi('Total net kg', fmt2(o.tot.kg))}${kpi('Total karton', fmt0(o.tot.ctn))}${kpi('Rata-rata USD / shipment', fmt2(o.tot.amt / o.n))}</div>
   <div class="dgrid">
-    <div class="card"><h2>Total kilo per kategori</h2><div class="tablebox"><table class="data"><thead><tr><th>Kategori</th><th></th><th class="r">Net kg</th></tr></thead><tbody>${bars(katRows.map(x => ({...x, extra:''})), 'kg', v => fmt2(v) + pct(v, o.tot.kg))}</tbody></table></div></div>
-    <div class="card"><h2>Total amount per kategori</h2><div class="tablebox"><table class="data"><thead><tr><th>Kategori</th><th></th><th class="r">USD</th><th class="r">USD/kg</th></tr></thead><tbody>${bars(katRows, 'amt', v => fmt2(v) + pct(v, o.tot.amt))}</tbody></table></div></div>
-    <div class="card"><h2>Per region</h2><div class="tablebox"><table class="data"><thead><tr><th>Region</th><th class="r">Shipment</th><th class="r">Net kg</th><th class="r">USD</th></tr></thead><tbody>${regRows}</tbody></table></div><p class="hint">Region US = dicentang "Shipment ke US" atau Destination/POD berisi USA. Asia dikenali dari nama negara/kota di Destination atau POD. Sisanya masuk Lainnya.</p></div>
-    <div class="card"><h2>Tren bulanan (USD)</h2><div class="trend">${o.monthList.map(x => `<div class="col"><span>${fmt0(x.amt)}</span><div class="dbar" style="height:${mmx ? Math.max(2, x.amt / mmx * 100 * .72) : 0}%"></div><span>${esc(x.ym)}<br>${x.n} shp</span></div>`).join('')}</div></div>
-    <div class="card"><h2>5 produk terlaris (by kg)</h2><div class="tablebox"><table class="data"><thead><tr><th>Produk</th><th></th><th class="r">Net kg</th><th class="r">USD</th></tr></thead><tbody>${bars(o.prodList.slice(0, 5).map(p => ({label:p.name, kg:p.kg, extra:`<td class="r">${fmt2(p.amt)}</td>`})), 'kg', fmt2)}</tbody></table></div></div>
-    ${o.duty.n ? `<div class="card"><h2>Duty shipment US</h2><div class="kpis"><div class="kpi"><small>Shipment dengan duty</small><b>${o.duty.n}</b></div><div class="kpi"><small>Total duty (USD)</small><b>${fmt2(o.duty.total)}</b></div><div class="kpi"><small>Total FOB (USD)</small><b>${fmt2(o.duty.fob)}</b></div></div></div>` : ''}
-    <div class="card" style="grid-column:1/-1"><h2>Per buyer (semua)</h2><div class="tablebox"><table class="data"><thead><tr><th>Buyer</th><th class="r">Total shipment</th><th class="r">Total amount (USD)</th><th class="r">% dari total</th></tr></thead><tbody>${o.buyerList.map(b => `<tr><td>${esc(b.name)}</td><td class="r">${b.n}</td><td class="r">${fmt2(b.amt)}</td><td class="r">${o.tot.amt ? (b.amt / o.tot.amt * 100).toFixed(1) : '0.0'}%</td></tr>`).join('')}<tr style="font-weight:700"><td>Total</td><td class="r">${o.n}</td><td class="r">${fmt2(o.tot.amt)}</td><td class="r">100%</td></tr></tbody></table></div></div>
+    <div class="card" data-card="kg"><h2>Total kilo per kategori</h2><div class="tablebox"><table class="data"><thead><tr><th>Kategori</th><th></th><th class="r">Net kg</th></tr></thead><tbody>${bars(katRows.map(x => ({...x, extra:''})), 'kg', v => fmt2(v) + pct(v, o.tot.kg))}</tbody></table></div></div>
+    <div class="card" data-card="amt"><h2>Total amount per kategori</h2><div class="tablebox"><table class="data"><thead><tr><th>Kategori</th><th></th><th class="r">USD</th><th class="r">USD/kg</th></tr></thead><tbody>${bars(katRows, 'amt', v => fmt2(v) + pct(v, o.tot.amt))}</tbody></table></div></div>
+    <div class="card" data-card="reg"><h2>Per region</h2><div class="tablebox"><table class="data"><thead><tr><th>Region</th><th class="r">Shipment</th><th class="r">Net kg</th><th class="r">USD</th></tr></thead><tbody>${regRows}</tbody></table></div><p class="hint">Region US = dicentang "Shipment ke US" atau Destination/POD berisi USA. Asia dikenali dari nama negara/kota di Destination atau POD. Sisanya masuk Lainnya.</p></div>
+    <div class="card" data-card="trend"><h2>Tren bulanan (USD)</h2><div class="trend">${o.monthList.map(x => `<div class="col"><span>${fmt0(x.amt)}</span><div class="dbar" style="height:${mmx ? Math.max(2, x.amt / mmx * 100 * .72) : 0}%"></div><span>${esc(x.ym)}<br>${x.n} shp</span></div>`).join('')}</div></div>
+    <div class="card" data-card="prod"><h2>5 produk terlaris (by kg)</h2><div class="tablebox"><table class="data"><thead><tr><th>Produk</th><th></th><th class="r">Net kg</th><th class="r">USD</th></tr></thead><tbody>${bars(o.prodList.slice(0, 5).map(p => ({label:p.name, kg:p.kg, extra:`<td class="r">${fmt2(p.amt)}</td>`})), 'kg', fmt2)}</tbody></table></div></div>
+    ${o.duty.n ? `<div class="card" data-card="duty"><h2>Duty shipment US</h2><div class="kpis"><div class="kpi"><small>Shipment dengan duty</small><b>${o.duty.n}</b></div><div class="kpi"><small>Total duty (USD)</small><b>${fmt2(o.duty.total)}</b></div><div class="kpi"><small>Total FOB (USD)</small><b>${fmt2(o.duty.fob)}</b></div></div></div>` : ''}
+    <div class="card" data-card="buyer" style="grid-column:1/-1"><h2>Per buyer (semua)</h2><div class="tablebox"><table class="data"><thead><tr><th>Buyer</th><th class="r">Total shipment</th><th class="r">Total amount (USD)</th><th class="r">% dari total</th></tr></thead><tbody>${o.buyerList.map(b => `<tr><td>${esc(b.name)}</td><td class="r">${b.n}</td><td class="r">${fmt2(b.amt)}</td><td class="r">${o.tot.amt ? (b.amt / o.tot.amt * 100).toFixed(1) : '0.0'}%</td></tr>`).join('')}<tr style="font-weight:700"><td>Total</td><td class="r">${o.n}</td><td class="r">${fmt2(o.tot.amt)}</td><td class="r">100%</td></tr></tbody></table></div></div>
   </div>`;
+}
+async function captureDash(){
+  const H = window.html2canvas; if(!H) throw new Error('html2canvas tidak termuat');
+  const opt = {scale:2, backgroundColor:'#ffffff', useCORS:true, logging:false};
+  const shots = {};
+  for(const el of $$('#dsBody [data-card]')){ const c = await H(el, opt); shots[el.dataset.card] = {url:c.toDataURL('image/png'), w:c.width / 2, h:c.height / 2}; }
+  return shots;
+}
+async function dashImage(kind){
+  const f = $('#ds-from').value, t = $('#ds-to').value, o = dashCalc(f, t);
+  if(!o.n){ toast('Belum ada data untuk diunduh'); return; }
+  const H = window.html2canvas; if(!H) throw new Error('html2canvas tidak termuat');
+  toast('Menyiapkan tampilan dashboard…');
+  const c = await H($('#dsBody'), {scale:2, backgroundColor:'#ffffff', useCORS:true, logging:false});
+  if(kind === 'png'){
+    const blob = await new Promise(res => c.toBlob(res, 'image/png'));
+    await saveFile('Dashboard Invoice ' + isoToday() + '.png', await blob.arrayBuffer()); return;
+  }
+  const J = window.jspdf && window.jspdf.jsPDF; if(!J) throw new Error('jsPDF tidak termuat');
+  const W = 297, mg = 10, iw = W - 2 * mg, ih = iw * c.height / c.width, PH = ih + 30;
+  const pdf = new J({unit:'mm', format:[W, PH], orientation:PH >= W ? 'p' : 'l'});
+  pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13); pdf.text('Dashboard Invoice - ' + CO.name, mg, 12);
+  pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8.5);
+  pdf.text('Periode: ' + (f ? fmtDate(f) : 'awal') + ' s/d ' + (t ? fmtDate(t) : 'sekarang') + '   |   Diunduh: ' + fmtDate(isoToday()), mg, 18);
+  pdf.addImage(c.toDataURL('image/png'), 'PNG', mg, 23, iw, ih);
+  await saveFile('Dashboard Invoice ' + isoToday() + '.pdf', pdf.output('arraybuffer'));
 }
 async function buildDashXLSX(o, from, to){
   const E = window.ExcelJS; if(!E) throw new Error('ExcelJS tidak termuat');
+  const shots = await captureDash();
+  const H = window.html2canvas, all = await H($('#dsBody'), {scale:2, backgroundColor:'#ffffff', useCORS:true, logging:false});
+  shots.all = {url:all.toDataURL('image/png'), w:all.width / 2, h:all.height / 2};
   const wb = new E.Workbook(); wb.creator = CO.name; wb.created = new Date();
-  const NUM = '#,##0.00', GEN = '#,##0.##';
+  const NUM = '#,##0.00', GEN = '#,##0.##', PCT = '0.0%';
   const hd = row => row.eachCell(c => { c.font = {name:'Arial', size:10, bold:true}; c.fill = {type:'pattern', pattern:'solid', fgColor:{argb:'FFDFE6D3'}}; c.border = {bottom:{style:'thin'}}; });
+  const sheet = (name, widths, key) => {
+    const ws = wb.addWorksheet(name); ws.columns = widths.map(w => ({width:w})); ws.font = {name:'Arial', size:10};
+    const s1 = shots[key];
+    if(s1){
+      const w = Math.min(s1.w, 780), h = Math.round(s1.h * w / s1.w);
+      ws.addImage(wb.addImage({base64:s1.url, extension:'png'}), {tl:{col:0, row:0}, ext:{width:w, height:h}});
+      for(let i = 0; i < Math.ceil(h / 20) + 1; i++) ws.addRow([]);
+    }
+    return ws;
+  };
   const table = (ws, title, cols, rows, fm) => { if(title) ws.addRow([title]).font = {name:'Arial', size:11, bold:true}; hd(ws.addRow(cols)); rows.forEach(r => { const x = ws.addRow(r); fm.forEach((f, i) => { if(f) x.getCell(i + 1).numFmt = f; }); }); ws.addRow([]); };
-  const ws = wb.addWorksheet('Ringkasan'); ws.columns = [{width:44},{width:16},{width:16},{width:16}]; ws.font = {name:'Arial', size:10};
-  ws.addRow(['Dashboard Invoice - ' + CO.name]).font = {name:'Arial', size:14, bold:true};
-  ws.addRow(['Periode', from || 'Awal', 's/d', to || 'Sekarang']); ws.addRow([]);
-  table(ws, 'Ringkasan', ['Metrik', 'Nilai'], [['Total shipment', o.n], ['Shipment US', o.reg.US.n], ['Shipment Asia', o.reg.Asia.n], ['Shipment lainnya', o.reg.Lainnya.n], ['Total karton', o.tot.ctn], ['Total net kg', o.tot.kg], ['Total amount (USD)', o.tot.amt], ['Rata-rata USD per shipment', o.n ? r2(o.tot.amt / o.n) : 0], ['Total duty US (USD)', o.duty.total], ['Total FOB shipment US (USD)', o.duty.fob]], [null, GEN]);
-  table(ws, 'Per region', ['Region', 'Shipment', 'Net kg', 'USD'], ['US', 'Asia', 'Lainnya'].map(k => [k, o.reg[k].n, o.reg[k].kg, o.reg[k].amt]), [null, GEN, NUM, NUM]);
-  table(ws, 'Per kategori', ['Kategori', 'Net kg', 'USD', 'USD/kg'], o.KO.filter(k => o.kat[k].kg || o.kat[k].amt).map(k => [k, o.kat[k].kg, o.kat[k].amt, o.kat[k].kg ? r2(o.kat[k].amt / o.kat[k].kg) : 0]), [null, NUM, NUM, NUM]);
-  const wbuy = wb.addWorksheet('Buyer'); wbuy.columns = [{width:40},{width:16},{width:16},{width:18},{width:14}];
-  hd(wbuy.addRow(['Buyer', 'Total shipment', 'Net kg', 'Total amount (USD)', '% dari total']));
-  o.buyerList.forEach((b, i) => { const x = wbuy.addRow([b.name, b.n, b.kg, b.amt, null]); x.getCell(3).numFmt = NUM; x.getCell(4).numFmt = NUM; x.getCell(5).value = {formula:`IF(D${o.buyerList.length + 2}=0,0,D${i + 2}/D${o.buyerList.length + 2})`, result:o.tot.amt ? b.amt / o.tot.amt : 0}; x.getCell(5).numFmt = '0.0%'; });
-  const bt = wbuy.addRow(['Total']); bt.font = {name:'Arial', size:10, bold:true};
-  [['B', 2, GEN], ['C', 3, NUM], ['D', 4, NUM]].forEach(([L, c, f]) => { bt.getCell(c).value = {formula:`SUM(${L}2:${L}${o.buyerList.length + 1})`}; bt.getCell(c).numFmt = f; });
-  const wm = wb.addWorksheet('Bulanan'); wm.columns = [{width:14},{width:12},{width:16},{width:16}];
-  table(wm, null, ['Bulan', 'Shipment', 'Net kg', 'USD'], o.monthList.map(x => [x.ym, x.n, x.kg, x.amt]), [null, GEN, NUM, NUM]);
-  const wp = wb.addWorksheet('Produk'); wp.columns = [{width:44},{width:16},{width:16}];
-  table(wp, null, ['Produk', 'Net kg', 'USD'], o.prodList.map(p => [p.name, p.kg, p.amt]), [null, NUM, NUM]);
-  const wd = wb.addWorksheet('Data invoice'); const ko = o.KO.filter(k => o.kat[k].kg || o.kat[k].amt);
+  const per = (v, t) => t ? v / t : 0;
+  const katList = o.KO.filter(k => o.kat[k].kg || o.kat[k].amt);
+
+  const wv = sheet('Tampilan dashboard', [14], 'all');
+  const w0 = sheet('Ringkasan', [44, 18, 16, 16], 'kpi');
+  w0.addRow(['Dashboard Invoice - ' + CO.name]).font = {name:'Arial', size:14, bold:true};
+  w0.addRow(['Periode', from || 'Awal', 's/d', to || 'Sekarang']); w0.addRow([]);
+  table(w0, 'Ringkasan', ['Metrik', 'Nilai'], [['Total shipment', o.n], ['Shipment US', o.reg.US.n], ['Shipment Asia', o.reg.Asia.n], ['Shipment lainnya', o.reg.Lainnya.n], ['Total karton', o.tot.ctn], ['Total net kg', o.tot.kg], ['Total amount (USD)', o.tot.amt], ['Rata-rata USD per shipment', o.n ? r2(o.tot.amt / o.n) : 0], ['Total duty US (USD)', o.duty.total], ['Total FOB shipment US (USD)', o.duty.fob]], [null, GEN]);
+
+  const w1 = sheet('Kilo per kategori', [46, 16, 16], 'kg');
+  table(w1, null, ['Kategori', 'Net kg', '% dari total'], katList.map(k => [k, o.kat[k].kg, per(o.kat[k].kg, o.tot.kg)]), [null, NUM, PCT]);
+  const w2 = sheet('Amount per kategori', [46, 16, 14, 16], 'amt');
+  table(w2, null, ['Kategori', 'USD', 'USD/kg', '% dari total'], katList.map(k => [k, o.kat[k].amt, o.kat[k].kg ? r2(o.kat[k].amt / o.kat[k].kg) : 0, per(o.kat[k].amt, o.tot.amt)]), [null, NUM, NUM, PCT]);
+  const w3 = sheet('Per region', [20, 14, 16, 16], 'reg');
+  table(w3, null, ['Region', 'Shipment', 'Net kg', 'USD'], ['US', 'Asia', 'Lainnya'].map(k => [k, o.reg[k].n, o.reg[k].kg, o.reg[k].amt]), [null, GEN, NUM, NUM]);
+  const w4 = sheet('Tren bulanan', [14, 12, 16, 16], 'trend');
+  table(w4, null, ['Bulan', 'Shipment', 'Net kg', 'USD'], o.monthList.map(x => [x.ym, x.n, x.kg, x.amt]), [null, GEN, NUM, NUM]);
+  const w5 = sheet('Produk terlaris', [46, 16, 16], 'prod');
+  table(w5, null, ['Produk', 'Net kg', 'USD'], o.prodList.map(p => [p.name, p.kg, p.amt]), [null, NUM, NUM]);
+  if(o.duty.n){
+    const w6 = sheet('Duty US', [34, 18], 'duty');
+    table(w6, null, ['Metrik', 'Nilai'], [['Shipment dengan duty', o.duty.n], ['Total duty (USD)', o.duty.total], ['Total FOB (USD)', o.duty.fob]], [null, NUM]);
+  }
+  const wb7 = sheet('Per buyer', [40, 16, 16, 18, 14], 'buyer');
+  const bh = wb7.rowCount + 1;
+  hd(wb7.addRow(['Buyer', 'Total shipment', 'Net kg', 'Total amount (USD)', '% dari total']));
+  const b1 = bh + 1, bn = o.buyerList.length, bt = b1 + bn;
+  o.buyerList.forEach((b, i) => { const x = wb7.addRow([b.name, b.n, b.kg, b.amt, null]); x.getCell(3).numFmt = NUM; x.getCell(4).numFmt = NUM; x.getCell(5).value = {formula:`IF(D${bt}=0,0,D${b1 + i}/D${bt})`, result:o.tot.amt ? b.amt / o.tot.amt : 0}; x.getCell(5).numFmt = PCT; });
+  const tr0 = wb7.addRow(['Total']); tr0.font = {name:'Arial', size:10, bold:true};
+  [['B', 2, GEN], ['C', 3, NUM], ['D', 4, NUM]].forEach(([L, c, f]) => { tr0.getCell(c).value = {formula:`SUM(${L}${b1}:${L}${bt - 1})`}; tr0.getCell(c).numFmt = f; });
+
+  const wd = wb.addWorksheet('Data invoice'); const ko = katList;
   wd.columns = [{width:16},{width:12},{width:30},{width:24},{width:10},{width:10},{width:14},{width:14},{width:14}, ...ko.flatMap(() => [{width:16},{width:16}])];
   hd(wd.addRow(['No. invoice', 'Tanggal', 'Buyer', 'Destination', 'Region', 'Karton', 'Net kg', 'USD', 'Duty US (USD)', ...ko.flatMap(k => ['kg - ' + k, 'USD - ' + k])]));
   o.rows.forEach(x => { const r = wd.addRow([x.no, x.date, x.buyer, x.dest, x.reg, x.ctn, x.kg, x.amt, x.duty, ...ko.flatMap(k => [x.katKg[k] || 0, x.katAmt[k] || 0])]); for(let c = 7; c <= 9 + ko.length * 2; c++) r.getCell(c).numFmt = NUM; });
@@ -1503,7 +1561,6 @@ async function buildDashXLSX(o, from, to){
   wd.views = [{state:'frozen', ySplit:1}];
   return wb.xlsx.writeBuffer();
 }
-/* ---------- mulai ---------- */
 function showView(v){
   $$('#nav button').forEach(b => b.setAttribute('aria-selected', b.dataset.view === v ? 'true' : 'false'));
   ['make','items','archive','dash','profile'].forEach(n => { $('#v-' + n).hidden = n !== v; });
@@ -1515,8 +1572,10 @@ function wire(){
   $$('[data-doc]').forEach(b => b.addEventListener('click', () => { ACTIVE = b.dataset.doc; $$('[data-doc]').forEach(x => x.setAttribute('aria-selected', x === b ? 'true' : 'false')); renderPaper(); }));
   $$('[data-k]', $('#v-make')).forEach(el => el.addEventListener('input', () => onFormChange(el)));
   $('#ds-from').addEventListener('change', renderDash); $('#ds-to').addEventListener('change', renderDash);
+  $('#dsPdf').addEventListener('click', async () => { try{ await dashImage('pdf'); }catch(e){ toast('Gagal membuat PDF dashboard: ' + (e.message || 'error')); } });
+  $('#dsPng').addEventListener('click', async () => { try{ await dashImage('png'); }catch(e){ toast('Gagal membuat gambar dashboard: ' + (e.message || 'error')); } });
   $('#dsReset').addEventListener('click', () => { $('#ds-from').value = ''; $('#ds-to').value = ''; renderDash(); });
-  $('#dsXlsx').addEventListener('click', async () => { try{ const f = $('#ds-from').value, t = $('#ds-to').value, o = dashCalc(f, t); if(!o.n){ toast('Belum ada data untuk diunduh'); return; } const buf = await buildDashXLSX(o, f, t); await saveFile('Dashboard Invoice ' + isoToday() + '.xlsx', buf); }catch(e){ toast('Gagal membuat Excel dashboard'); } });
+  $('#dsXlsx').addEventListener('click', async () => { try{ const f = $('#ds-from').value, t = $('#ds-to').value, o = dashCalc(f, t); if(!o.n){ toast('Belum ada data untuk diunduh'); return; } toast('Menyiapkan Excel dashboard…'); const buf = await buildDashXLSX(o, f, t); await saveFile('Dashboard Invoice ' + isoToday() + '.xlsx', buf); }catch(e){ toast('Gagal membuat Excel dashboard: ' + (e.message || 'error')); } });
   $('#q').addEventListener('input', renderResults);
   $('#results').addEventListener('click', e => { const b = e.target.closest('.res'); if(b) addItem(b.dataset.id); });
   $('#buyerSel').addEventListener('change', e => { const b = BUY.find(x => x.id === e.target.value); if(b){ D.consignee.name = b.name; D.consignee.address = b.address || ''; if(b.signatory) D.signatory = b.signatory; if(Array.isArray(b.charges) && b.charges.length){ D.charges = b.charges.map(c => ({name:c.name, amt:c.amt})); renderCharges(); } renderSigners(); $('#f-cname').value = D.consignee.name; $('#f-caddr').value = D.consignee.address; renderPaper(); } });
