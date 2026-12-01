@@ -961,7 +961,7 @@ function paperHTML(kind){
     const chargeRows = m.charges.map(c => `<tr><td colspan="8" style="text-align:right">${esc(c.name)}</td><td class="r">${fmt2(c.amt)}</td></tr>`).join('') + (m.charges.length ? `<tr class="tot"><td colspan="8" style="text-align:right">TOTAL INVOICE</td><td class="r">${fmt2(m.grand)}</td></tr>` : '');
     const body = m.groups.map(g => g.rows.map((r, i) => '<tr>' + (i === 0 ? `<td class="c" rowspan="${g.rows.length}"${mid}>${esc(htsOf(g.kat))}</td><td class="c" rowspan="${g.rows.length}"${mid}>${esc(g.nama)}</td>` : '') +
       `<td class="c">${esc(r.size)}</td><td class="c">${esc(r.desc)}</td><td class="r">${fmt0(r.qty)}</td><td class="r">${fmt2(r.netKg)}</td><td class="r">${esc(lbsPcsText(r))}</td><td class="r">${fmtP(r.price)} /${UL[r.priceUnit]}</td><td class="r">${fmt2(r.amt)}</td></tr>`).join('')).join('');
-    table = `<table class="doc"><thead><tr><th>HTS Code</th><th>Description of Goods</th><th>Size</th><th>Packing Style</th><th>Quantity<br>(Ctn)</th><th>Net Weight<br>(Kgs)</th><th>Lbs / Pcs</th><th>Unit Price<br>(USD)</th><th>Total Amount<br>USD${term}</th></tr></thead><tbody>${body}<tr class="tot"><td colspan="4" style="text-align:center">TOTAL</td><td class="r">${fmt0(t.ctn)}</td><td class="r">${fmt2(t.netKg)}</td><td></td><td></td><td class="r">${fmt2(t.amt)}</td></tr>${chargeRows}</tbody></table>`;
+        table = `<table class="doc"><thead><tr><th rowspan="2">HTS Code</th><th rowspan="2">Description of Goods</th><th rowspan="2">Size</th><th rowspan="2">Packing Style</th><th rowspan="2">Quantity<br>(Ctn)</th><th colspan="2">Net Weight</th><th rowspan="2">Unit Price<br>(USD)</th><th rowspan="2">Total Amount<br>USD${term}</th></tr><tr><th>(Kgs)</th><th>(Lbs / Pcs)</th></tr></thead><tbody>${body}<tr class="tot"><td colspan="4" style="text-align:center">TOTAL</td><td class="r">${fmt0(t.ctn)}</td><td class="r">${fmt2(t.netKg)}</td><td></td><td></td><td class="r">${fmt2(t.amt)}</td></tr>${chargeRows}</tbody></table>`;
   }
   let extra = '';
   if(kind === 'inv'){
@@ -1222,7 +1222,7 @@ function buildPDFAt(kind, k){
     body.push([{content:'TOTAL', colSpan:4, styles:{halign:'center', fontStyle:'bold', fillColor:[235,235,235]}}, tot(fmt0(t.ctn)), tot(''), tot(''), tot(fmt2(t.netLbs)), tot(fmt2(t.netKg)), tot(fmt2(t.grossLbs)), tot(fmt2(t.grossKg))]);
     cols = {0:{cellWidth:14, halign:'center'}, 1:{cellWidth:28, halign:'center'}, 2:{cellWidth:12, halign:'center'}, 3:{cellWidth:22, halign:'center'}, 4:{cellWidth:12, halign:'right'}, 5:{cellWidth:14, halign:'center'}, 6:{cellWidth:16, halign:'center'}, 7:{cellWidth:17, halign:'right'}, 8:{cellWidth:17, halign:'right'}, 9:{cellWidth:17, halign:'right'}, 10:{cellWidth:17, halign:'right'}};
   } else {
-    head = [['HTS Code','Description of Goods','Size','Packing Style','Qty (Ctn)','Net Weight (Kgs)','Lbs / Pcs','Unit Price (USD)', 'Total Amount USD' + (D.priceTerm ? ' ' + D.priceTerm : '')]];
+        head = [[{content:'HTS Code', rowSpan:2}, {content:'Description of Goods', rowSpan:2}, {content:'Size', rowSpan:2}, {content:'Packing Style', rowSpan:2}, {content:'Qty (Ctn)', rowSpan:2}, {content:'Net Weight', colSpan:2}, {content:'Unit Price (USD)', rowSpan:2}, {content:'Total Amount USD' + (D.priceTerm ? ' ' + D.priceTerm : ''), rowSpan:2}], ['(Kgs)', '(Lbs / Pcs)']];
     for(const g of m.groups) g.rows.forEach((r, i) => { const row = []; if(i === 0){ const st = {halign:'center', valign:'middle', fontStyle:'bold'}; row.push({content:htsOf(g.kat), rowSpan:g.rows.length, styles:st}, {content:g.nama, rowSpan:g.rows.length, styles:st}); } row.push(r.size, r.desc, fmt0(r.qty), fmt2(r.netKg), lbsPcsText(r), fmtP(r.price) + ' /' + UL[r.priceUnit], fmt2(r.amt)); body.push(row); });
     body.push([{content:'TOTAL', colSpan:4, styles:{halign:'center', fontStyle:'bold', fillColor:[235,235,235]}}, tot(fmt0(t.ctn)), tot(fmt2(t.netKg)), tot(''), tot(''), tot(fmt2(t.amt))]);
     m.charges.forEach(c => body.push([{content:c.name, colSpan:8, styles:{halign:'right'}}, fmt2(c.amt)]));
@@ -1331,8 +1331,13 @@ async function buildXLSX(){
       r += 2;
     } else {
       const dcAll = dutyCalc(D, m), dutRowsG = {rc:[], bt:[]}, bold = {name:'Arial', size:10, bold:true}, colL = n => String.fromCharCode(64 + n);
-      ['HTS Code','Description of Goods','Size','Packing Style','Quantity (Ctn)','Net Weight (Kgs)','Lbs / Pcs','Unit Price (USD)','Total Amount USD' + (D.priceTerm ? ' ' + D.priceTerm : '')].forEach((v, i) => { const c = ws.getCell(r, i + 1); c.value = v; c.font = hdrFont; c.alignment = hdrAl; c.border = box; });
-      ws.getRow(r).height = 28; r++; first = r;
+      ['HTS Code','Description of Goods','Size','Packing Style','Quantity (Ctn)'].forEach((v, i) => { ws.mergeCells(r, i + 1, r + 1, i + 1); ws.getCell(r, i + 1).value = v; });
+      ws.mergeCells(r, 6, r, 7); ws.getCell(r, 6).value = 'Net Weight';
+      ws.getCell(r + 1, 6).value = '(Kgs)'; ws.getCell(r + 1, 7).value = '(Lbs / Pcs)';
+      ws.mergeCells(r, 8, r + 1, 8); ws.getCell(r, 8).value = 'Unit Price (USD)';
+      ws.mergeCells(r, 9, r + 1, 9); ws.getCell(r, 9).value = 'Total Amount USD' + (D.priceTerm ? ' ' + D.priceTerm : '');
+      for(let rr = r; rr <= r + 1; rr++) for(let c = 1; c <= 9; c++){ const cell = ws.getCell(rr, c); cell.font = hdrFont; cell.alignment = hdrAl; cell.border = box; }
+      r += 2; first = r;
       for(const g of m.groups){
         const g0 = r;
         for(const x of g.rows){
